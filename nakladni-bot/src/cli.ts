@@ -1,28 +1,35 @@
-// Локальна перевірка без Telegram:
-//   npm run report -- "шлях/до/накладної.mmo"
-// Поруч з'явиться готовий .xlsx — зручно, щоб подивитися результат чи налагодити.
+// Локальна перевірка без Telegram — робить те саме, що бот:
+//   npm run report -- "шлях/до/накладної.mmo" 12345
+// Поруч з'являться виправлений .mmo (у підпапці "готові") і .xlsx.
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { PRICE_LIST_PATH } from './config.ts';
 import { buildReport } from './excel-report.ts';
+import { encodeWindows1251, fillMmo, validateOrderNumber } from './mmo-edit.ts';
 import { decodeMmo, parseMmo } from './mmo-parser.ts';
 import { loadPriceList } from './price-list.ts';
-import { PRICE_LIST_PATH } from './config.ts';
 
-const input = process.argv[2];
-if (!input) {
-  console.error('Використання: npm run report -- <файл.mmo>');
+const [input, rawNumber] = process.argv.slice(2);
+const orderNumber = validateOrderNumber(rawNumber ?? '');
+if (!input || !orderNumber) {
+  console.error('Використання: npm run report -- <файл.mmo> <номер накладної>');
   process.exit(1);
 }
 
-const invoice = parseMmo(decodeMmo(await readFile(input)));
-const priceList = await loadPriceList(PRICE_LIST_PATH);
-const report = await buildReport(invoice, priceList, PRICE_LIST_PATH);
+const text = fillMmo(decodeMmo(await readFile(input)), orderNumber);
+const invoice = parseMmo(text);
+const report = await buildReport(invoice, await loadPriceList(PRICE_LIST_PATH), PRICE_LIST_PATH);
 
-const outPath = path.join(path.dirname(input), report.fileName);
-await writeFile(outPath, report.buffer);
+// Окрема підпапка, щоб не перезаписати оригінальний .mmo
+const outDir = path.join(path.dirname(input), 'готові');
+await mkdir(outDir, { recursive: true });
+const mmoPath = path.join(outDir, path.basename(input));
+const xlsxPath = path.join(outDir, report.fileName);
+await writeFile(mmoPath, encodeWindows1251(text));
+await writeFile(xlsxPath, report.buffer);
 
-console.log(`Готово: ${outPath}`);
+console.log(`Готово:\n  ${mmoPath}\n  ${xlsxPath}`);
 console.log(`Товарів: ${invoice.items.length}, сума за накладною: ${invoice.totalWithVat}`);
 if (report.missingInPriceList.length > 0) {
   console.log('Немає в прайсі:', report.missingInPriceList.map((i) => i.code).join(', '));

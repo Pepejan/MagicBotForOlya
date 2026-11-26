@@ -1,11 +1,12 @@
 // Telegram-бот:
-//   • надіслали .mmo  → відповідає гарною Excel-таблицею по накладній;
+//   • надіслали .mmo  → питає номер накладної, а тоді надсилає виправлений .mmo і Excel-таблицю;
 //   • надіслали .xlsx → оновлює прайс (ціни й терміни придатності).
 
 import { copyFile, writeFile } from 'node:fs/promises';
 import { Bot, InputFile, type Context } from 'grammy';
 import { PRICE_LIST_PATH } from './config.ts';
 import { buildReport } from './excel-report.ts';
+import { encodeWindows1251, fillMmo, validateOrderNumber } from './mmo-edit.ts';
 import { decodeMmo, parseMmo } from './mmo-parser.ts';
 import { loadPriceList, type PriceList } from './price-list.ts';
 
@@ -30,6 +31,11 @@ console.log(`Прайс завантажено: ${priceList.size} позицій
 
 const bot = new Bot(token);
 
+// Накладні, які чекають на номер: chatId → текст .mmo та ім'я файлу.
+// Живе лише в пам'яті: після перезапуску бота файл треба надіслати ще раз.
+const waitingForNumber = new Map<number, { text: string; fileName: string }>();
+const ASK_NUMBER = 'Бос, а який номер накладної?';
+
 // --- Доступ ---
 bot.use(async (ctx, next) => {
   const userId = ctx.from?.id;
@@ -44,7 +50,7 @@ bot.command(['start', 'help'], (ctx) =>
     [
       '👋 Привіт! Я перетворюю накладні з 1С на гарні Excel-таблиці.',
       '',
-      '📄 Надішли файл *.mmo*: у відповідь отримаєш таблицю в тому ж порядку, з цінами й термінами з прайсу.',
+      '📄 Надішли файл *.mmo* і напиши номер накладної: отримаєш виправлений .mmo та Excel-таблицю з цінами й термінами з прайсу.',
       '💰 Надішли файл *.xlsx* з аркушем «Прайс-лист», і я оновлю прайс.',
       '',
       `Зараз у прайсі ${priceList.size} позицій.`,
@@ -70,6 +76,29 @@ bot.on('message:document', async (ctx) => {
   }
 });
 
+// Відповідь на "Бос, а який номер накладної?"
+bot.on('message:text', async (ctx) => {
+  const pending = waitingForNumber.get(ctx.chat.id);
+  if (!pending) {
+    await ctx.reply('Надішли мені файл накладної .mmo 📄');
+    return;
+  }
+
+  const orderNumber = validateOrderNumber(ctx.message.text);
+  if (!orderNumber) {
+    await ctx.reply('Не схоже на номер 🤔 Напиши номер накладної ще раз (лише сам номер).');
+    return;
+  }
+
+  try {
+    await sendResult(ctx, pending.text, pending.fileName, orderNumber);
+    waitingForNumber.delete(ctx.chat.id);
+  } catch (err) {
+    console.error(`Помилка з файлом "${pending.fileName}":`, err);
+    await ctx.reply(`❌ Не вийшло обробити "${pending.fileName}": ${err instanceof Error ? err.message : err}`);
+  }
+});
+
 bot.on('message', (ctx) => ctx.reply('Надішли мені файл накладної .mmo 📄'));
 
 bot.catch((err) => console.error('Помилка бота:', err));
@@ -77,11 +106,22 @@ bot.catch((err) => console.error('Помилка бота:', err));
 // --- Обробники ---
 
 async function handleInvoice(ctx: Context): Promise<void> {
-  const invoice = parseMmo(decodeMmo(await downloadDocument(ctx)));
+  const text = decodeMmo(await downloadDocument(ctx));
+  parseMmo(text); // одразу перевіряємо, що файл читається, щоб не питати номер дарма
+
+  const fileName = ctx.message?.document?.file_name ?? 'накладна.mmo';
+  waitingForNumber.set(ctx.chat!.id, { text, fileName });
+  await ctx.reply(ASK_NUMBER);
+}
+
+async function sendResult(ctx: Context, originalText: string, mmoFileName: string, orderNumber: string): Promise<void> {
+  // Спершу правимо сам .mmo, і вже з нього будуємо Excel — так обидва файли однакові.
+  const text = fillMmo(originalText, orderNumber);
+  const invoice = parseMmo(text);
   const report = await buildReport(invoice, priceList, PRICE_LIST_PATH);
 
   const lines = [
-    `✅ Накладна № ${invoice.number} від ${invoice.date}`,
+    `✅ Накладна № ${invoice.number} від ${invoice.date}, заказ № ${orderNumber}`,
     `Товарів: ${invoice.items.length}, сума з ПДВ: ${formatMoney(invoice.totalWithVat)} грн`,
   ];
   if (report.missingInPriceList.length > 0) {
@@ -89,6 +129,7 @@ async function handleInvoice(ctx: Context): Promise<void> {
     for (const item of report.missingInPriceList) lines.push(`• ${item.code}: ${item.name}`);
   }
 
+  await ctx.replyWithDocument(new InputFile(encodeWindows1251(text), mmoFileName));
   await ctx.replyWithDocument(new InputFile(report.buffer, report.fileName), {
     caption: lines.join('\n').slice(0, 1024), // ліміт підпису в Telegram
   });

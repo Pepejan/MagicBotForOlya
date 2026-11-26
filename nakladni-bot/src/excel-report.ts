@@ -19,6 +19,9 @@ export interface Report {
 
 const DATA_SHEET = 'Аркуш1';
 
+// Третій рядок .mmo (з нуля — 2) — це номер накладної, який ввела людина.
+const ORDER_ROW_INDEX = 2;
+
 // Явний формат, щоб дата виглядала однаково в будь-якому Excel, Google Таблицях і на телефоні.
 const DATE_FORMAT = 'dd.mm.yyyy';
 
@@ -40,7 +43,9 @@ export async function buildReport(invoice: Invoice, priceList: PriceList, templa
     const row = sheet.getRow(i + 1);
     cols.forEach((raw, c) => {
       const cell = row.getCell(c + 1);
-      cell.value = toCellValue(raw);
+      // Рядок з номером накладної пишемо як текст, рівно як ввели, —
+      // інакше Excel покаже довгий номер як 1,23E+11 або прибере нулі на початку.
+      cell.value = i === ORDER_ROW_INDEX ? raw : toCellValue(raw);
       if (cell.value instanceof Date) cell.numFmt = DATE_FORMAT;
     });
 
