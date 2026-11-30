@@ -1,5 +1,5 @@
 // Telegram-бот:
-//   • надіслали .mmo  → питає номер накладної, а тоді надсилає виправлений .mmo і Excel-таблицю;
+//   • надіслали .mmo  → питає номер замовлення, а тоді надсилає виправлений .mmo і Excel-таблицю;
 //   • надіслали .xlsx → оновлює прайс (ціни й терміни придатності).
 
 import { copyFile, writeFile } from 'node:fs/promises';
@@ -34,7 +34,7 @@ const bot = new Bot(token);
 // Накладні, які чекають на номер: chatId → текст .mmo та ім'я файлу.
 // Живе лише в пам'яті: після перезапуску бота файл треба надіслати ще раз.
 const waitingForNumber = new Map<number, { text: string; fileName: string }>();
-const ASK_NUMBER = 'Бос, а який номер накладної?';
+const ASK_NUMBER = 'Бос, а який номер замовлення?';
 
 // --- Доступ ---
 bot.use(async (ctx, next) => {
@@ -50,7 +50,7 @@ bot.command(['start', 'help'], (ctx) =>
     [
       '👋 Привіт! Я перетворюю накладні з 1С на гарні Excel-таблиці.',
       '',
-      '📄 Надішли файл *.mmo* і напиши номер накладної: отримаєш виправлений .mmo та Excel-таблицю з цінами й термінами з прайсу.',
+      '📄 Надішли файл *.mmo* і напиши номер замовлення: отримаєш виправлений .mmo та Excel-таблицю з цінами й термінами з прайсу.',
       '💰 Надішли файл *.xlsx* з аркушем «Прайс-лист», і я оновлю прайс.',
       '',
       `Зараз у прайсі ${priceList.size} позицій.`,
@@ -76,7 +76,7 @@ bot.on('message:document', async (ctx) => {
   }
 });
 
-// Відповідь на "Бос, а який номер накладної?"
+// Відповідь на "Бос, а який номер замовлення?"
 bot.on('message:text', async (ctx) => {
   const pending = waitingForNumber.get(ctx.chat.id);
   if (!pending) {
@@ -86,7 +86,7 @@ bot.on('message:text', async (ctx) => {
 
   const orderNumber = validateOrderNumber(ctx.message.text);
   if (!orderNumber) {
-    await ctx.reply('Не схоже на номер 🤔 Напиши номер накладної ще раз (лише сам номер).');
+    await ctx.reply('Не схоже на номер 🤔 Напиши номер замовлення ще раз (лише сам номер).');
     return;
   }
 
@@ -121,7 +121,7 @@ async function sendResult(ctx: Context, originalText: string, mmoFileName: strin
   const report = await buildReport(invoice, priceList, PRICE_LIST_PATH);
 
   const lines = [
-    `✅ Накладна № ${invoice.number} від ${invoice.date}, заказ № ${orderNumber}`,
+    `✅ Накладна № ${invoice.number} від ${invoice.date}, замовлення № ${orderNumber}`,
     `Товарів: ${invoice.items.length}, сума з ПДВ: ${formatMoney(invoice.totalWithVat)} грн`,
   ];
   if (report.missingInPriceList.length > 0) {

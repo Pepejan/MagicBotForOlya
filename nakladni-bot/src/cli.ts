@@ -13,7 +13,7 @@ import { loadPriceList } from './price-list.ts';
 const [input, rawNumber] = process.argv.slice(2);
 const orderNumber = validateOrderNumber(rawNumber ?? '');
 if (!input || !orderNumber) {
-  console.error('Використання: npm run report -- <файл.mmo> <номер накладної>');
+  console.error('Використання: npm run report -- <файл.mmo> <номер замовлення>');
   process.exit(1);
 }
 
