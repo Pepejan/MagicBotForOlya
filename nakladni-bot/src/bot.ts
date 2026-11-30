@@ -4,7 +4,7 @@
 
 import { copyFile, writeFile } from 'node:fs/promises';
 import { Bot, InputFile, type Context } from 'grammy';
-import { PRICE_LIST_PATH } from './config.ts';
+import { ensurePriceList, PRICE_LIST_PATH } from './config.ts';
 import { buildReport } from './excel-report.ts';
 import { encodeWindows1251, fillMmo, validateOrderNumber } from './mmo-edit.ts';
 import { decodeMmo, parseMmo } from './mmo-parser.ts';
@@ -26,6 +26,7 @@ const allowedUserIds = new Set(
 );
 console.log(`Доступ мають: ${allowedUserIds.size === 0 ? 'всі' : `${allowedUserIds.size} користувач(і)`}`);
 
+await ensurePriceList();
 let priceList: PriceList = await loadPriceList(PRICE_LIST_PATH);
 console.log(`Прайс завантажено: ${priceList.size} позицій`);
 

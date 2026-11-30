@@ -4,7 +4,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { PRICE_LIST_PATH } from './config.ts';
+import { ensurePriceList, PRICE_LIST_PATH } from './config.ts';
 import { buildReport } from './excel-report.ts';
 import { encodeWindows1251, fillMmo, validateOrderNumber } from './mmo-edit.ts';
 import { decodeMmo, parseMmo } from './mmo-parser.ts';
@@ -19,6 +19,7 @@ if (!input || !orderNumber) {
 
 const text = fillMmo(decodeMmo(await readFile(input)), orderNumber);
 const invoice = parseMmo(text);
+await ensurePriceList();
 const report = await buildReport(invoice, await loadPriceList(PRICE_LIST_PATH), PRICE_LIST_PATH);
 
 // Окрема підпапка, щоб не перезаписати оригінальний .mmo
