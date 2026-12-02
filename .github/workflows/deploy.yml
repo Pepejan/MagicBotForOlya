@@ -61,6 +61,6 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # Команду не передаємо: сервер сам запускає лише deploy/auto-update.sh.
-          ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" \
+          ssh -T -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" \
               -o StrictHostKeyChecking=yes -o BatchMode=yes \
               "$DEPLOY_USER@$DEPLOY_HOST"

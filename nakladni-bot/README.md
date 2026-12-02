@@ -48,15 +48,20 @@ docker compose up -d --build
 
 ### Автодеплой (рекомендовано)
 
-Разово на сервері, з папки `nakladni-bot`:
-```
-sudo sh deploy/install-auto-update.sh
-```
-Після цього сервер кожні 5 хвилин перевіряє GitHub і, якщо в `master` є нові коміти, сам оновлює код і перезбирає бота. Тобто будь-який пуш у `master` потрапляє на сервер максимум за 5 хвилин.
-- Лог: `/var/log/nakladni-bot-update.log`.
-- Якщо збірка впаде, продовжить працювати попередня версія бота.
-- Якщо на сервері хтось змінив код руками, оновлення зупиниться з помилкою в лозі й нічого не зітре.
-- Вимкнути: `sudo crontab -e` і видалити рядок з `auto-update.sh`.
+Після кожного пушу в `master` GitHub Actions (`.github/workflows/deploy.yml`):
+1. перевіряє типи TypeScript — якщо помилка, деплою не буде;
+2. заходить на сервер по SSH і запускає `deploy/auto-update.sh`: `git pull` + перезбирання бота.
+
+Результат видно у вкладці **Actions** на GitHub. Задеплоїти вручну: Actions → Deploy bot → Run workflow.
+
+**Разове налаштування:**
+1. На сервері, з папки `nakladni-bot`: `sudo sh deploy/setup-github-deploy.sh`.
+   Скрипт створює SSH-ключ, якому дозволено **лише** запуск оновлення (ні shell, ні інших команд), і друкує значення для секретів.
+2. На GitHub: Settings → Secrets and variables → Actions → New repository secret:
+   `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` (і `DEPLOY_PORT`, якщо SSH не на 22 порту).
+
+- Якщо збірка впаде, продовжить працювати попередня версія бота, а в Actions буде червоний хрестик.
+- Якщо на сервері хтось змінив код руками, оновлення зупиниться з помилкою і нічого не зітре.
 - Яка версія зараз працює, бот показує на `/start`.
 Після зміни коду треба знову виконати `docker compose up -d --build`.
 
