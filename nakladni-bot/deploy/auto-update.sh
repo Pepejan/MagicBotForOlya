@@ -1,6 +1,7 @@
 #!/bin/sh
 # Автодеплой: перевіряє GitHub і, якщо в master з'явилися нові коміти,
-# оновлює код і перезбирає бота. Запускається з cron (див. install-auto-update.sh).
+# оновлює код і перезбирає бота. Запускає його GitHub Actions по SSH одразу після пушу
+# (див. .github/workflows/deploy.yml і deploy/setup-github-deploy.sh).
 # Якщо збірка впаде — продовжить працювати попередня версія бота.
 set -eu
 
@@ -10,7 +11,10 @@ cd "$BOT_DIR"
 git fetch -q origin master
 LOCAL="$(git rev-parse HEAD)"
 REMOTE="$(git rev-parse origin/master)"
-[ "$LOCAL" = "$REMOTE" ] && exit 0   # нічого нового — тихо виходимо
+if [ "$LOCAL" = "$REMOTE" ]; then
+  echo "Вже остання версія ($(git rev-parse --short HEAD)), оновлювати нічого."
+  exit 0
+fi
 
 echo "$(date '+%F %T') оновлюю $(git rev-parse --short HEAD) -> $(git rev-parse --short origin/master)"
 # --ff-only: лише "перемотати вперед". Якщо на сервері хтось правив код руками,

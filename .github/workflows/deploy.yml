@@ -1,0 +1,66 @@
+# Деплой бота на сервер одразу після пушу в master.
+# 1) check  — перевіряє типи TypeScript; якщо помилка, деплою не буде.
+# 2) deploy — заходить на сервер по SSH і запускає оновлення.
+#    Ключ на сервері обмежений однією командою (deploy/auto-update.sh),
+#    тож нічого іншого ним виконати не можна.
+#
+# Потрібні секрети репозиторію (Settings → Secrets and variables → Actions):
+#   DEPLOY_HOST         — IP або домен сервера
+#   DEPLOY_USER         — користувач на сервері (той, для кого налаштовано ключ)
+#   DEPLOY_SSH_KEY      — приватний ключ (його друкує deploy/setup-github-deploy.sh)
+#   DEPLOY_KNOWN_HOSTS  — "відбиток" сервера (теж друкує той скрипт)
+#   DEPLOY_PORT         — необов'язково, якщо SSH не на 22 порту
+
+name: Deploy bot
+
+on:
+  push:
+    branches: [master]
+    paths: ['nakladni-bot/**', '.github/workflows/deploy.yml']
+  workflow_dispatch: # кнопка "Run workflow" — задеплоїти вручну
+
+# Два деплої одночасно не запускаються: новий чекає, поки закінчиться попередній.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nakladni-bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: nakladni-bot/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Оновити бота на сервері
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::Не налаштовані секрети DEPLOY_* — див. коментар на початку deploy.yml"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Команду не передаємо: сервер сам запускає лише deploy/auto-update.sh.
+          ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" \
+              -o StrictHostKeyChecking=yes -o BatchMode=yes \
+              "$DEPLOY_USER@$DEPLOY_HOST"
