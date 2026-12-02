@@ -4,7 +4,7 @@
 
 import { copyFile, writeFile } from 'node:fs/promises';
 import { Bot, InputFile, type Context } from 'grammy';
-import { ensurePriceList, PRICE_LIST_PATH } from './config.ts';
+import { APP_VERSION, ensurePriceList, PRICE_LIST_PATH } from './config.ts';
 import { buildReport } from './excel-report.ts';
 import { encodeWindows1251, fillMmo, validateOrderNumber } from './mmo-edit.ts';
 import { decodeMmo, parseMmo } from './mmo-parser.ts';
@@ -56,6 +56,7 @@ bot.command(['start', 'help'], (ctx) =>
       '',
       `Зараз у прайсі ${priceList.size} позицій.`,
       `Твій ID: \`${ctx.from?.id}\``,
+      `Версія бота: ${APP_VERSION}`,
     ].join('\n'),
     { parse_mode: 'Markdown' },
   ),
@@ -117,7 +118,7 @@ async function handleInvoice(ctx: Context): Promise<void> {
 
 async function sendResult(ctx: Context, originalText: string, mmoFileName: string, orderNumber: string): Promise<void> {
   // Спершу правимо сам .mmo, і вже з нього будуємо Excel — так обидва файли однакові.
-  const text = fillMmo(originalText, orderNumber);
+  const text = fillMmo(originalText, orderNumber, priceList);
   const invoice = parseMmo(text);
   const report = await buildReport(invoice, priceList, PRICE_LIST_PATH);
 
@@ -161,5 +162,5 @@ function formatMoney(x: number): string {
   return x.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-console.log('Бот запущено. Ctrl+C, щоб зупинити.');
+console.log(`Бот запущено (версія ${APP_VERSION}). Ctrl+C, щоб зупинити.`);
 await bot.start();

@@ -17,10 +17,11 @@ if (!input || !orderNumber) {
   process.exit(1);
 }
 
-const text = fillMmo(decodeMmo(await readFile(input)), orderNumber);
-const invoice = parseMmo(text);
 await ensurePriceList();
-const report = await buildReport(invoice, await loadPriceList(PRICE_LIST_PATH), PRICE_LIST_PATH);
+const priceList = await loadPriceList(PRICE_LIST_PATH);
+const text = fillMmo(decodeMmo(await readFile(input)), orderNumber, priceList);
+const invoice = parseMmo(text);
+const report = await buildReport(invoice, priceList, PRICE_LIST_PATH);
 
 // Окрема підпапка, щоб не перезаписати оригінальний .mmo
 const outDir = path.join(path.dirname(input), 'готові');

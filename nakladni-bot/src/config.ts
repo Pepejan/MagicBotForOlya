@@ -1,8 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const ROOT = path.join(import.meta.dirname, '..');
+
+// Версія з package.json — бот показує її на /start і в логах,
+// щоб одразу було видно, яка версія крутиться на сервері.
+export const APP_VERSION: string = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 // Робочий прайс. Його можна оновити, просто надіславши боту новий .xlsx.
 // Папка data/ не в git, тож оновлення прайсу на сервері не конфліктують з git pull.

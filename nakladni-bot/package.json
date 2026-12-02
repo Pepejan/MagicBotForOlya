@@ -1,6 +1,6 @@
 {
   "name": "nakladni-bot",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Telegram-бот: .mmo накладна → гарна Excel-таблиця з цінами й термінами з прайсу",
   "type": "module",

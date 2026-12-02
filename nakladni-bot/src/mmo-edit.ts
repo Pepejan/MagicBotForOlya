@@ -1,12 +1,19 @@
 // Правки самого .mmo перед тим, як віддати його назад (і побудувати з нього Excel):
 //   • у шапці (рядок 2) колонки O, P, Q, R завжди = 1, 1, 2, 3;
-//   • рядок "Заказ 0000000000 от" замінюється на сам номер, який ввела людина (і більше нічого).
+//   • рядок "Заказ 0000000000 от" замінюється на сам номер, який ввела людина (і більше нічого);
+//   • у рядках товарів: N — термін придатності з прайсу, T — ціна з прайсу.
 // Усе інше лишається байт у байт таким, як видала 1С: таби, переноси рядків, кодування.
+
+import { isItemRow } from './mmo-parser.ts';
+import type { PriceList } from './price-list.ts';
 
 // Колонки O..R шапки (з нуля: A=0 … O=14) і значення, які там мають бути.
 const HEADER_DEFAULTS: Record<number, string> = { 14: '1', 15: '1', 16: '2', 17: '3' };
 
-export function fillMmo(text: string, orderNumber: string): string {
+// Колонки рядка товару (з нуля) — ті самі, що N і T у "Аркуш1".
+const ITEM_COL = { code: 0, expiry: 13, price: 19 } as const;
+
+export function fillMmo(text: string, orderNumber: string, priceList: PriceList): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = text.split(eol);
 
@@ -27,7 +34,36 @@ export function fillMmo(text: string, orderNumber: string): string {
     lines[orderLine] = orderNumber;
   }
 
+  // Рядки товарів: термін і ціна з прайсу. Якщо товару в прайсі немає (або там
+  // не вказано ціну чи термін) — лишаємо те, що було в 1С, щоб не затерти дані порожнечею.
+  for (let i = 2; i < lines.length; i++) {
+    const cols = lines[i]!.split('\t');
+    if (!isItemRow(cols)) continue;
+
+    const entry = priceList.get(cols[ITEM_COL.code]!.trim());
+    if (entry?.expiry) cols[ITEM_COL.expiry] = formatDate(entry.expiry);
+    if (entry?.price != null) cols[ITEM_COL.price] = formatNumber(entry.price);
+    lines[i] = cols.join('\t');
+  }
+
   return lines.join(eol);
+}
+
+/** Дата як у 1С: "01.10.2030". Дати з Excel приходять опівночі за UTC, тому беремо UTC-частини. */
+function formatDate(date: Date): string {
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  return `${dd}.${mm}.${date.getUTCFullYear()}`;
+}
+
+/**
+ * Число як у 1С: кома замість крапки, без зайвих нулів у кінці, тисячі через
+ * нерозривний пробіл. 169.02 → "169,02", 441.7 → "441,7", 294 → "294", 1060.08 → "1 060,08".
+ */
+function formatNumber(value: number): string {
+  const [int, frac] = String(Math.round(value * 100) / 100).split('.');
+  const grouped = int!.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return frac ? `${grouped},${frac}` : grouped;
 }
 
 /** Що людина може ввести як номер: без табів/переносів (вони зламали б формат .mmo) і не надто довге. */
